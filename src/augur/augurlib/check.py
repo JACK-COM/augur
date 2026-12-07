@@ -1,9 +1,7 @@
 """The live check: one real, ledgered question per labelled item the user copied with
 `augur configure check`, graded against a threshold.
 """
-import json
 import sys
-from pathlib import Path
 
 import _guard as guard
 

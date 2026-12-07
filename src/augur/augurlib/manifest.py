@@ -89,7 +89,7 @@ def shipped_defaults():
     try:
         return json.loads(paths.DEFAULTS_FILE.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
-        raise errors.AugurUnavailable(f"{paths.DEFAULTS_FILE}: the shipped defaults do not load ({e}); reinstall augur")
+        raise errors.AugurUnavailable(f"{paths.DEFAULTS_FILE}: the shipped defaults do not load ({e}); reinstall augur") from e
 
 
 def entry_type(entry, default=None):
@@ -118,7 +118,7 @@ def load():
             with open(p, encoding="utf-8") as f:
                 user = json.load(f)
         except (ValueError, RecursionError) as e:
-            raise errors.AugurUnavailable(f"{p}: not JSON ({str(e)[:120]})")
+            raise errors.AugurUnavailable(f"{p}: not JSON ({str(e)[:120]})") from None
         if not isinstance(user, dict) or not isinstance(user.get("backends") or {}, dict) \
                 or not isinstance(user.get("backend", ""), str):
             raise errors.AugurUnavailable(f"{p}: not an object of settings; `augur check` names the fault")

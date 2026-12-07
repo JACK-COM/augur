@@ -50,7 +50,7 @@ class Backends(AugurCase):
         for name, fragment in (("fails", "exited 3: boom"), ("prose", "not JSON"), ("nan", "not a probability"),
                                ("bare", "names no `type`"), ("slow", "no answer in 0.5s"),
                                ("bytes", "not JSON"), ("unquoted", "does not parse")):
-            self.assertTrue(unavailable(lambda: ask("banana", fruit, backend=name), fragment), f"command backend {name}")
+            self.assertTrue(unavailable(lambda name=name: ask("banana", fruit, backend=name), fragment), f"command backend {name}")
         with open(Path(home) / "augur.json", "w") as f:
             json.dump({"backends": {"loose": {"comand": ["x"]}}}, f)
         found = " | ".join(manifest_findings())

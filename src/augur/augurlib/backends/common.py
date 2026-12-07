@@ -67,7 +67,7 @@ def positive(v: str) -> float:
     try:
         f = float(v)
     except ValueError:
-        raise argparse.ArgumentTypeError(f"{v!r} is not a number")
+        raise argparse.ArgumentTypeError(f"{v!r} is not a number") from None
     if not (math.isfinite(f) and f > 0):
         raise argparse.ArgumentTypeError(f"{v!r} must be a finite number above zero")
     return f

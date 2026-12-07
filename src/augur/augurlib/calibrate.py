@@ -142,7 +142,7 @@ def measure(spec: dict, name: str, qs: dict, items: List[dict], runs: int, worke
 
     ex = ThreadPoolExecutor(max_workers=workers)
     try:
-        failed_items = [it for it, e in zip(todo, ex.map(one, todo)) if e]
+        failed_items = [it for it, e in zip(todo, ex.map(one, todo), strict=True) if e]
         failures = [e for e in ex.map(one, failed_items) if e]           # each failure asked once more
     except KeyboardInterrupt:
         ex.shutdown(wait=True, cancel_futures=True)  # stop paying: the queued calls never start

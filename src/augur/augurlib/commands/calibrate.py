@@ -1,6 +1,5 @@
 """`augur calibrate`: measure a backend on a labelled items file."""
 import argparse
-import json
 
 from .. import calibrate as measure
 from .. import client, errors, request

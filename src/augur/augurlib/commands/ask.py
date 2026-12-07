@@ -1,7 +1,6 @@
 """`augur ask`: one call, from flags and files or from one request object, printed as JSON."""
 import argparse
 import json
-import sys
 
 from .. import client, errors, request
 from .base import Verb, bad_input, unavailable

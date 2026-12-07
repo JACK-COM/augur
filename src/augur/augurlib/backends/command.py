@@ -41,7 +41,7 @@ def ask(cfg: dict, state: Any, questions: dict, model: Optional[str], timeout: f
         # errors="replace": a stray non-UTF-8 byte would otherwise raise past every except here
         code, stdout, stderr = common.run_capped(run, json.dumps(req), wait, OUTPUT_CAP)
     except subprocess.TimeoutExpired:
-        raise errors.AugurUnavailable(f"command {guard.relay(run[0], 120)} gave no answer in {wait}s")
+        raise errors.AugurUnavailable(f"command {guard.relay(run[0], 120)} gave no answer in {wait}s") from None
     except OSError as e:
         raise errors.AugurUnavailable(f"command {guard.relay(run[0], 120)}: {guard.relay(e, 200)}") from e
     except ValueError as e:

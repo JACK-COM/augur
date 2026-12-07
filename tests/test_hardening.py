@@ -5,7 +5,6 @@ past the unavailable contract."""
 import csv
 import http.client
 import json
-import os
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
