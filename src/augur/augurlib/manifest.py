@@ -5,6 +5,8 @@ import json
 import os
 from pathlib import Path
 
+import _manifest_schema
+
 from . import backends
 from . import errors
 from . import paths
@@ -48,12 +50,6 @@ MANIFEST_SCHEMA = {
 }
 
 
-def _schema_lib():
-    """The shared checker, panoply-lib's copy beside augur.py, which puts its directory on
-    the path however Augur is installed."""
-    import _manifest_schema
-    return _manifest_schema
-
 
 def entry_findings(data, defaults):
     """Findings for each entry under `backends`, checked against the schema its type names."""
@@ -66,14 +62,14 @@ def entry_findings(data, defaults):
         t = entry_type(entry, defaults.get(name))
         if t is None:
             out.append(f"{where}: names no `type`; give it one of {', '.join(sorted(BACKEND_TYPES))}")
-            _schema_lib().check_value(entry, _ANY_TYPE, where, out)
+            _manifest_schema.check_value(entry, _ANY_TYPE, where, out)
         elif t not in BACKEND_TYPES:
             out.append(f"{where}: unknown type {t!r}; known: {', '.join(sorted(BACKEND_TYPES))}")
         else:
             schema = BACKEND_TYPES[t]
             if entry.get("type") in (None, (defaults.get(name) or {}).get("type")):
                 schema = {**schema, "required": []}      # it merges over a default that supplies them
-            _schema_lib().check_value(entry, schema, where, out)
+            _manifest_schema.check_value(entry, schema, where, out)
     return out
 
 
@@ -81,7 +77,7 @@ def manifest_findings(path=None):
     """Structural problems in the manifest, as lines; [] when clean or absent. `path` checks
     another file of the same shape, which is how the selftest holds the shipped defaults to it."""
     p = Path(path) if path else paths.manifest()
-    found = _schema_lib().validate_file(p, MANIFEST_SCHEMA)
+    found = _manifest_schema.validate_file(p, MANIFEST_SCHEMA)
     if p.is_file() and not any(f.startswith("manifest does not parse") for f in found):
         defaults = {} if path else shipped_defaults().get("backends", {})
         found += entry_findings(json.loads(p.read_text(encoding="utf-8")), defaults)
@@ -158,7 +154,7 @@ def resolve(name, cfg):
         if not cfg.get(k):
             raise errors.AugurUnavailable(f"backend {name!r} is a {t} backend with no `{k}`")
     found: list = []
-    _schema_lib().check_value(cfg, BACKEND_TYPES[t], f"backends.{name}", found)
+    _manifest_schema.check_value(cfg, BACKEND_TYPES[t], f"backends.{name}", found)
     if found:
         raise errors.AugurUnavailable(f"augur.json: {found[0]}; `augur check` lists every fault")
     return t
@@ -193,4 +189,4 @@ def origin(name, user, shipped):
 
 
 def write_schema():
-    return _schema_lib().write_schema(MANIFEST_SCHEMA, paths.home() / "augur.schema.json")
+    return _manifest_schema.write_schema(MANIFEST_SCHEMA, paths.home() / "augur.schema.json")
