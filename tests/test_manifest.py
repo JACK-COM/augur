@@ -5,7 +5,7 @@ from pathlib import Path
 
 from tests.harness import AugurCase
 
-from augur import manifest_findings, write_schema  # noqa: E402
+from augur import manifest_findings, write_schema
 
 
 class Manifest(AugurCase):

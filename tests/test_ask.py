@@ -5,7 +5,7 @@ from pathlib import Path
 
 from tests.harness import AugurCase
 
-from augur import ask, available, manifest_findings  # noqa: E402
+from augur import ask, available, manifest_findings
 
 
 class Ask(AugurCase):

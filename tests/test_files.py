@@ -7,9 +7,9 @@ from pathlib import Path
 
 from tests.harness import AugurCase
 
-from augurlib.fsio import manifest_lock, write_json  # noqa: E402
-from augurlib.keys import _acct  # noqa: E402
-from augurlib.manifest import user_manifest  # noqa: E402
+from augurlib.fsio import manifest_lock, write_json
+from augurlib.keys import _acct
+from augurlib.manifest import user_manifest
 
 
 class Files(AugurCase):

@@ -10,10 +10,10 @@ from pathlib import Path
 
 from tests.harness import AugurCase
 
-from augur import main  # noqa: E402
-from augurlib.entries import PROBE_TIMEOUT  # noqa: E402
-from augurlib.guided import guided_backend  # noqa: E402
-from augurlib.manifest import backend_entry, load  # noqa: E402
+from augur import main
+from augurlib.entries import PROBE_TIMEOUT
+from augurlib.guided import guided_backend
+from augurlib.manifest import backend_entry, load
 
 
 class Configure(AugurCase):

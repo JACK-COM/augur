@@ -9,6 +9,7 @@ import sys
 import time
 
 import _guard as guard
+import _web as web
 
 from . import backends
 from . import client
@@ -83,7 +84,7 @@ def _remove_locked(name):
     if t_after in backends.TYPES and backends.TYPES[t_after].away(after) and \
             (after_name != saved_default() or after.get("url") != was.get("url")):
         if not guard.person_confirms(f"Remove {name}? The default is then {after_name}, and every call that names no "
-                                     f"backend sends its text to {btype.host(after.get('url') or '')}.", [], "remove it"):
+                                     f"backend sends its text to {web.host_port(after.get('url') or '')}.", [], "remove it"):
             print(f"{name} not removed: it would leave a default that sends text off this machine, which a person "
                   f"chooses at a terminal. Run it yourself:\n  augur configure backend --remove {shlex.quote(name)}",
                   file=sys.stderr)
@@ -113,7 +114,7 @@ def default_refused(name, cfg, t):
     if not backends.TYPES[t].away(cfg) or saved_default() == name:
         return None
     if guard.person_confirms(f"Make {name} the default? Every call that names no backend then sends its text to "
-                             f"{btype.host(cfg.get('url') or '')}.", [], "make it the default"):
+                             f"{web.host_port(cfg.get('url') or '')}.", [], "make it the default"):
         return None
     print(f"{name} is not the default: one that sends text off this machine is chosen by a person at a terminal. "
           f"Run it yourself:\n  augur configure backend {shlex.quote(name)} --default", file=sys.stderr)
@@ -172,7 +173,7 @@ def save_backend(name, given, *, replace=False, make_default=False, force=False,
                   file=sys.stderr)
             return 1
         if run.get("keychain_service") or run.get("env_key"):
-            entry["key_host"] = run["key_host"] = btype.host(run.get("url") or "")
+            entry["key_host"] = run["key_host"] = web.host_port(run.get("url") or "")
     if store_key:
         code = keys.store_key(name, run)
         if code:

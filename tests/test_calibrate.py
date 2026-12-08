@@ -3,8 +3,8 @@ import unittest
 
 from tests.harness import AugurCase
 
-from augur import calibrate  # noqa: E402
-from augurlib.calibrate import _auroc  # noqa: E402
+from augur import calibrate
+from augurlib.calibrate import _auroc
 
 
 class Calibrate(AugurCase):

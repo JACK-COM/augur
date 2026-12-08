@@ -7,7 +7,7 @@ dispatched on.
 from typing import Dict, List, Tuple
 
 from . import command, common, laya, systemone
-from .common import BackendType, Kind  # noqa: F401  (re-exported)
+from .common import BackendType, Kind  # re-exported
 
 TYPES: Dict[str, BackendType] = {t.name: t for t in (systemone.TYPE, laya.TYPE, command.TYPE)}
 

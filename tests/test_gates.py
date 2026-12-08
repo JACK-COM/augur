@@ -10,7 +10,7 @@ from pathlib import Path
 
 from tests.harness import AugurCase
 
-from augur import main  # noqa: E402
+from augur import main
 
 
 class Gates(AugurCase):

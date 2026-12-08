@@ -9,8 +9,8 @@ from pathlib import Path
 
 from tests.harness import AugurCase
 
-from augur import main  # noqa: E402
-from augurlib.request import parse_request  # noqa: E402
+from augur import main
+from augurlib.request import parse_request
 
 
 class Request(AugurCase):

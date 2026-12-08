@@ -8,10 +8,10 @@ from pathlib import Path
 
 from tests.harness import AugurCase, unavailable
 
-from augurlib import paths  # noqa: E402
-from augur import ask, available, manifest_findings  # noqa: E402
-from augurlib.backends.command import argv as _command_argv  # noqa: E402
-from augurlib.manifest import BACKEND_TYPES, backend_entry, shipped_defaults  # noqa: E402
+from augurlib import paths
+from augur import ask, available, manifest_findings
+from augurlib.backends.command import argv as _command_argv
+from augurlib.manifest import BACKEND_TYPES, backend_entry, shipped_defaults
 
 
 class Backends(AugurCase):

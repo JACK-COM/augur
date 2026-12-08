@@ -4,7 +4,7 @@ from unittest import mock
 
 from tests.harness import AugurCase, unavailable
 
-from augur import ask  # noqa: E402
+from augur import ask
 
 
 class Answers(AugurCase):

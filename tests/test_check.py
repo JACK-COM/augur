@@ -7,10 +7,10 @@ from pathlib import Path
 
 from tests.harness import AugurCase
 
-from augurlib import paths  # noqa: E402
-from augur import choice, main  # noqa: E402
+from augurlib import paths
+from augur import choice, main
 from augurlib.check import _check_spec
-from augurlib.paths import CHECK_MAX  # noqa: E402
+from augurlib.paths import CHECK_MAX
 
 
 class Check(AugurCase):

@@ -11,9 +11,9 @@ from unittest import mock
 
 from tests.harness import AugurCase
 
-from augur import main  # noqa: E402
-from augurlib.calibrate import _auroc, calibrate, workers_for  # noqa: E402
-from augurlib.commands.score import drift  # noqa: E402
+from augur import main
+from augurlib.calibrate import _auroc, calibrate, workers_for
+from augurlib.commands.score import drift
 
 
 def brute(pos, neg):

@@ -7,8 +7,8 @@ from unittest import mock
 
 from tests.harness import AugurCase, unavailable
 
-from augur import ask  # noqa: E402
-from augurlib.calibrate import check_spec  # noqa: E402
+from augur import ask
+from augurlib.calibrate import check_spec
 
 
 class Round3(AugurCase):

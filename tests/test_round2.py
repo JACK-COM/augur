@@ -10,8 +10,8 @@ from unittest import mock
 
 from tests.harness import AugurCase, unavailable
 
-from augur import ask, main  # noqa: E402
-from augurlib.calibrate import calibrate  # noqa: E402
+from augur import ask, main
+from augurlib.calibrate import calibrate
 
 
 class Round2(AugurCase):

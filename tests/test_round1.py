@@ -12,9 +12,9 @@ from pathlib import Path
 
 from tests.harness import AugurCase, unavailable
 
-from augur import ask, main  # noqa: E402
-from augurlib.backends import systemone  # noqa: E402
-from augurlib.calibrate import calibrate  # noqa: E402
+from augur import ask, main
+from augurlib.backends import systemone
+from augurlib.calibrate import calibrate
 
 
 class Round1(AugurCase):

@@ -96,9 +96,9 @@ def headers(cfg: dict) -> dict:
     k = key(cfg)
     if k:
         url = cfg["url"]
-        if cfg.get("key_host") != common.host(url):
+        if cfg.get("key_host") != web.host_port(url):
             raise errors.AugurUnavailable(f"the key was confirmed for {cfg.get('key_host') or 'no host'}, not "
-                                          f"{common.host(url)}; a person at a terminal confirms the new host with  "
+                                          f"{web.host_port(url)}; a person at a terminal confirms the new host with  "
                                           f"augur configure backend <name> --url {url}")
         if common.off_machine(url) and urllib.parse.urlparse(url).scheme != "https":
             raise errors.AugurUnavailable(f"{url} is not https, so the key would cross the network readable")
@@ -112,13 +112,13 @@ def gates(new: dict, old: dict) -> List[str]:
         if urllib.parse.urlparse(url).scheme != "https":
             raise ValueError(f"--url {url}: a backend off this machine is reached over https")
         if url != old.get("url"):
-            out.append(f"send every text Augur asks it to {common.host(url)}")
+            out.append(f"send every text Augur asks it to {web.host_port(url)}")
     moved = (any(new.get(k) != old.get(k) for k in ("url", "keychain_service", "env_key"))
-             or new.get("key_host") != common.host(url))   # a key never confirmed for this host
+             or new.get("key_host") != web.host_port(url))   # a key never confirmed for this host
     if keyed and moved:
         where = " and ".join(([f"keychain service {new['keychain_service']}"] if new.get("keychain_service") else [])
                              + ([f"environment variable {new['env_key']}"] if new.get("env_key") else []))
-        out.append(f"send the key in {where} to {common.host(url)}")
+        out.append(f"send the key in {where} to {web.host_port(url)}")
     return out
 
 

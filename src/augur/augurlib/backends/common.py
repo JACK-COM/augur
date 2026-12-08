@@ -93,16 +93,6 @@ FLAGS: Dict[str, Dict[str, Any]] = {
 }
 
 
-def host(url: str) -> str:
-    """`host:port` of `url`, the port explicit, so a key confirmed for one never goes to the other."""
-    u = urllib.parse.urlparse(url)
-    try:
-        port = u.port or {"http": 80, "https": 443}.get(u.scheme, 0)
-    except ValueError:
-        port = 0
-    return f"{(u.hostname or '').lower()}:{port}"
-
-
 def off_machine(url: str) -> bool:
     return not guard.is_loopback(url)
 
