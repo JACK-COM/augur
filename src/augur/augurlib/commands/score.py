@@ -74,7 +74,7 @@ def run(a: argparse.Namespace) -> int:
         try:
             return client.ask(state, questions, subject=kw["subject"], siblings=kw["siblings"], backend=name,
                               model=kw["model"], caller=a.caller or kw["caller"] or "score")
-        except Exception as e:  # noqa: one failed request is one error line, never the whole batch
+        except Exception as e:  # noqa: BLE001  one failed request is one error line, never the whole batch
             return {"error": str(e) if isinstance(e, (errors.AugurUnavailable, ValueError)) else f"{type(e).__name__}"}
 
     with ThreadPoolExecutor(max_workers=calibrate.workers_for(cfg, t, a.workers)) as ex:

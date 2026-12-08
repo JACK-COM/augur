@@ -12,7 +12,7 @@ from pathlib import Path
 
 from tests.harness import AugurCase, unavailable
 
-from augur import ask, main
+from augur import AugurUnavailable, ask, main
 from augurlib.backends import systemone
 from augurlib.calibrate import calibrate
 
@@ -84,7 +84,7 @@ class Round1(AugurCase):
             try:
                 ask("x", self.fruit, backend="c")
                 self.fail(body)
-            except Exception as e:  # noqa: AugurUnavailable, by its message
+            except AugurUnavailable as e:
                 self.assertIn(why, str(e), body)
                 self.assertNotIn("\x1b", str(e))
         self.write({"c": {"type": "command", "command": self.script(

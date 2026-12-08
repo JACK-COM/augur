@@ -29,7 +29,7 @@ def smoke(a: argparse.Namespace) -> int:
             r = client.ask(text, questions, subject=kw["subject"], backend="smoke", caller="selftest")
             if contract.probability(r) != contract.probability(contract.REPLY):
                 failures.append(f"ask: {r}")
-        except Exception as e:  # noqa: a smoke check reports a failure as a line, never a traceback
+        except Exception as e:  # noqa: BLE001  a smoke check reports a failure as a line, never a traceback
             failures.append(f"{type(e).__name__}: {e}")
         finally:
             if saved is None:

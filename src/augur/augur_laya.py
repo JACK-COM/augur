@@ -46,7 +46,7 @@ def _state_tokens(agent, state):
     text = state if isinstance(state, str) else json.dumps(state, ensure_ascii=False)
     try:
         return len(agent.tok(text, add_special_tokens=False)["input_ids"])
-    except Exception:  # noqa: a token count is bookkeeping, never a reason to fail the answer
+    except Exception:  # noqa: BLE001  a token count is bookkeeping, never a reason to fail the answer
         return -1
 
 
@@ -94,7 +94,7 @@ def main(argv):
             continue
         try:
             out = answer(json.loads(line))
-        except Exception as e:  # noqa: one error line per request keeps the pipe alive
+        except Exception as e:  # noqa: BLE001  one error line per request keeps the pipe alive
             out = {"error": f"{type(e).__name__}: {e}"[:400]}
         sys.stdout.write(json.dumps(out) + "\n")
         sys.stdout.flush()

@@ -13,7 +13,7 @@ from unittest import mock
 
 from tests.harness import AugurCase, unavailable
 
-from augur import ask, main
+from augur import AugurUnavailable, ask, main
 
 
 class Hardening(AugurCase):
@@ -59,8 +59,10 @@ class Hardening(AugurCase):
         self.write({"c": {"type": "command", "command": self.script(f"sys.stderr.write({evil!r}); sys.exit(1)")}})
         try:
             ask("x", self.fruit, backend="c")
-        except Exception as e:  # noqa: AugurUnavailable, by its message
+        except AugurUnavailable as e:
             self.assertNotIn("\x1b", str(e))
+        else:
+            self.fail("a backend exiting 1 was accepted")
 
     def test_a_request_picks_no_model_its_entry_does_not_allow(self):
         self.write({"c": {"type": "command", "model": "own", "models": ["other"], "command": self.script(

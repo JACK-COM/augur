@@ -1,6 +1,7 @@
 """The systemone backend: TypeSafe's System One API over HTTP, which Jev's host and Ollama
 0.35+ (at /v1/systemone) both serve, so any such model is a `url` and a `model`.
 """
+import argparse
 import http.client
 import json
 import math
@@ -288,7 +289,7 @@ def guided_hosted(ui: Any, shipped: Optional[dict]) -> Optional[Tuple[dict, str]
     price = ui.prompt("USD per million input tokens, for the usage ledger", "0")
     try:
         s["price_per_mtok"] = common.price(price)
-    except Exception:  # noqa: argparse's error type; any bad price records 0
+    except argparse.ArgumentTypeError:
         print(f"{price!r} is not a number; the ledger records 0")
         s["price_per_mtok"] = 0.0
     host = urllib.parse.urlparse(url).hostname or "hosted"

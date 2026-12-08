@@ -10,7 +10,7 @@ from unittest import mock
 
 from tests.harness import AugurCase, unavailable
 
-from augur import ask, main
+from augur import AugurUnavailable, ask, main
 from augurlib.calibrate import calibrate
 
 
@@ -99,5 +99,5 @@ class Round2(AugurCase):
         try:
             ask("x", self.fruit, backend="c")
             self.fail("accepted")
-        except Exception as e:  # noqa: AugurUnavailable, by its message
+        except AugurUnavailable as e:
             self.assertNotIn("\x1b", str(e))
