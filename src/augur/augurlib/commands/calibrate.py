@@ -35,8 +35,11 @@ def args(c: argparse.ArgumentParser) -> None:
     c.add_argument("--out", metavar="DIR", help="directory for the answers as they land and the per-item means")
     c.add_argument("--resume", action="store_true", help="with --out, ask only what an interrupted run left unasked")
     c.add_argument("--compare", metavar="FILE", help="a prior run's per-item means JSON")
-    c.add_argument("--recall", type=fraction, default=0.95, metavar="R",
-                   help="the recall each question's cut must keep (default 0.95)")
+    pick = c.add_mutually_exclusive_group()
+    pick.add_argument("--recall", type=fraction, default=0.95, metavar="R",
+                      help="the recall each question's cut must keep (default 0.95)")
+    pick.add_argument("--cut", type=fraction, metavar="T",
+                      help="measure and store this cut instead of choosing one, as when a ruling set it")
     c.add_argument("--holdout", type=fraction, metavar="F",
                    help="choose the cut on the other items and check it on this fraction, split by id")
     c.add_argument("--disagree", type=fraction, metavar="T",
@@ -60,7 +63,7 @@ def run(a: argparse.Namespace) -> int:
         measure.calibrate(spec, backend=a.backend, runs=a.runs, limit=a.limit,
                           questions=[x.strip() for x in a.questions.split(",")] if a.questions else None,
                           workers=a.workers, out_dir=a.out, compare=a.compare, resume=a.resume, previous=prev,
-                          recall=a.recall, holdout=a.holdout, disagree=a.disagree, write=a.write)
+                          recall=a.recall, holdout=a.holdout, disagree=a.disagree, write=a.write, cut=a.cut)
     except errors.AugurUnavailable as e:
         return unavailable(e)
     except (ValueError, OSError) as e:

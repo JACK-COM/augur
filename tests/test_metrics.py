@@ -117,6 +117,18 @@ class Report(AugurCase):
         self.assertIn("  no cut: the fitting split holds no negatives to cost it", lines)
         self.assertEqual(thresholds.lookup("jev", "jev-1.13.0", self.fruit), {})
 
+    def test_a_given_cut_with_no_fitting_positives_writes_none(self):
+        ids = [f"x{i}" for i in range(200)]
+        held = [i for i in ids if metrics.held_out(i, 0.5)][:4]
+        fit = [i for i in ids if not metrics.held_out(i, 0.5)][:4]
+        spec = {"questions": self.fruit,
+                "items": [{"id": i, "text": "brick", "labels": {"fruit": False}} for i in fit + held[:2]]
+                + [{"id": i, "text": "banana", "labels": {"fruit": True}} for i in held[2:]]}
+        lines = []
+        cal.calibrate(spec, workers=1, log=lines.append, holdout=0.5, cut=0.3, write=True)
+        self.assertIn("  no cut: the fitting split holds no positives to measure it on", lines)
+        self.assertEqual(thresholds.lookup("jev", "jev-1.13.0", self.fruit), {})
+
     def test_an_old_journal_choice_number_is_asked_again(self):
         # 0.8 kept a choice's confidence as a number; mixed with 0.9's distributions it crashed the mean
         qs = {"kind": choice("What is `text`?", {"fruit": None, "tool": None})}
@@ -150,6 +162,32 @@ class Report(AugurCase):
         text = (out / "summary-jev.json").read_text()
         got = json.loads(text, parse_constant=lambda c: self.fail(f"{c} in the summary"))
         self.assertIsNone(got["questions"]["kind"]["auroc"]["fruit"])
+
+    def test_a_given_cut_is_measured_and_stored_unmoved(self):
+        lines = []
+        cal.calibrate(self.spec(), workers=1, log=lines.append, cut=0.3, write=True)
+        self.assertTrue(any(ln.startswith("  cut 0.300 as given: precision 1.000 recall 1.000") for ln in lines), lines)
+        rec = ask("banana", self.fruit)["calibration"]["fruit"]
+        self.assertEqual((rec["threshold"], rec["chosen"], rec["recall"]), (0.3, "given", 1.0))
+        self.assertNotIn("recall_target", rec)
+
+    def test_the_contract_reads_a_written_threshold_from_ask_request(self):
+        import contextlib, io, sys
+        import _scorer_contract as contract
+        from augur import main
+        q = contract.REQUEST["questions"]
+        spec = {"questions": q, "items": [{"id": "p", "text": "banana", "labels": {contract.QUESTION: True}},
+                                          {"id": "n", "text": "brick", "labels": {contract.QUESTION: False}}]}
+        self.stub.answer = lambda state, qid, qq: 0.9 if "banana" in json.dumps(state) else 0.05
+        cal.calibrate(spec, workers=1, log=lambda s: None, cut=0.3, write=True)
+        saved, sys.stdin = sys.stdin, io.StringIO(json.dumps(contract.REQUEST))
+        out = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out):
+                main(["ask", "--request", "-", "--caller", "grille"])
+        finally:
+            sys.stdin = saved
+        self.assertEqual(contract.threshold(json.loads(out.getvalue())), 0.3)
 
     def test_an_unreadable_thresholds_file_reads_as_no_record(self):
         Path(self.home, "thresholds.json").write_text("{not json")

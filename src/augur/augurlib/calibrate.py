@@ -197,7 +197,7 @@ def _rates(r: dict) -> str:
 
 
 def _binary(q: str, qtype: Optional[str], items: List[dict], means: dict, recall: float, holdout: Optional[float],
-            log: Callable[[str], Any]) -> Tuple[dict, Optional[dict]]:
+            log: Callable[[str], Any], fixed: Optional[float] = None) -> Tuple[dict, Optional[dict]]:
     """A true-or-false question's ranking, cut and calibration. -> (summary, the record --write stores or None)."""
     labelled = [(it["id"], means[it["id"]][q], it["labels"][q]) for it in items
                 if isinstance(it["labels"].get(q), bool) and _number(means[it["id"]][q])]
@@ -215,18 +215,22 @@ def _binary(q: str, qtype: Optional[str], items: List[dict], means: dict, recall
     test = [x for x in labelled if holdout and metrics.held_out(x[0], holdout)]
     fpos = [v for _, v, y in fit if y]
     fneg = [v for _, v, y in fit if not y]
-    cut = metrics.cut_for_recall(fpos, fneg, recall)
+    # a cut someone chose (a ruling weighing what each kind of mistake costs) is measured, never moved
+    cut = fixed if fixed is not None else metrics.cut_for_recall(fpos, fneg, recall)
     record: Optional[Dict[str, Any]] = None
-    if cut is not None and not fneg:
-        log(f"  no cut: the {'fitting split' if holdout else 'labelled set'} holds no negatives to cost it")
+    if cut is not None and not (fpos and fneg):
+        log(f"  no cut: the {'fitting split' if holdout else 'labelled set'} holds no "
+            f"{'negatives to cost it' if fpos else 'positives to measure it on'}")
     elif cut is not None:
         on_fit = metrics.at_cut(fpos, fneg, cut)
-        cut_ci = metrics.bootstrap(fpos, fneg, lambda p, n: metrics.cut_for_recall(p, n, recall)) if fneg else None
-        log(f"  cut {cut:.3f}{_interval(cut_ci)} for recall >= {recall:g}"
+        cut_ci = None if fixed is not None else metrics.bootstrap(
+            fpos, fneg, lambda p, n: metrics.cut_for_recall(p, n, recall))
+        log(f"  cut {cut:.3f}{_interval(cut_ci)} {'as given' if fixed is not None else f'for recall >= {recall:g}'}"
             f"{' on the fitting split' if holdout else ''}: {_rates(on_fit)}")
         summary.update(cut=cut, cut_ci=cut_ci, at_cut=on_fit)
         # the figures the cut was chosen on: with a holdout, the fitting split only
-        record = {"threshold": round(cut, 6), "recall_target": recall,
+        record = {"threshold": round(cut, 6), **({"chosen": "given"} if fixed is not None else {"recall_target": recall}),
+                  "recall": round(on_fit["recall"], 6), "precision": metrics.finite(round(on_fit["precision"], 6)),
                   "auroc": round(metrics.auroc(fpos, fneg), 6), "n_positive": len(fpos), "n_negative": len(fneg)}
         if holdout:
             tpos = [v for _, v, y in test if y]
@@ -278,7 +282,7 @@ def report(spec: dict, name: str, cfg: dict, qs: dict, items: List[dict], runs: 
            tokens: List[int], failures: List[str], elapsed: float, compare: Optional[str],
            log: Callable[[str], Any], previous: Optional[dict] = None, recall: float = 0.95,
            holdout: Optional[float] = None, disagree: Optional[float] = None,
-           found: Optional[dict] = None, summary: Optional[dict] = None) -> dict:
+           found: Optional[dict] = None, summary: Optional[dict] = None, cut: Optional[float] = None) -> dict:
     """Print the run per question. Returns the per-item means; fills `found` with each
     question's threshold record and `summary` with every figure printed and the bins."""
     means = {id_: {q: _mean(v) for q, v in d.items()} for id_, d in scores.items()}
@@ -303,7 +307,7 @@ def report(spec: dict, name: str, cfg: dict, qs: dict, items: List[dict], runs: 
         if qtype == "choice":
             summary[q] = _choice(q, items, means, log)
         else:
-            summary[q], rec = _binary(q, qtype, items, means, recall, holdout, log)
+            summary[q], rec = _binary(q, qtype, items, means, recall, holdout, log, cut)
             if rec:
                 found[q] = rec
         for c in classes if qtype != "choice" else ():
@@ -336,13 +340,17 @@ def calibrate(spec: dict, *, backend: Optional[str] = None, runs: int = 1, limit
               questions: Optional[List[str]] = None, workers: Optional[int] = None, out_dir: Optional[str] = None,
               compare: Optional[str] = None, resume: bool = False, caller: str = "calibrate",
               log: Callable[[str], Any] = print, previous: Optional[dict] = None, recall: float = 0.95,
-              holdout: Optional[float] = None, disagree: Optional[float] = None, write: bool = False) -> dict:
+              holdout: Optional[float] = None, disagree: Optional[float] = None, write: bool = False,
+              cut: Optional[float] = None) -> dict:
     """Ask every item in isolation, `runs` times, and report per question. Returns the per-item means.
     `recall` picks each cut, chosen on the items `holdout` leaves in and checked on the rest;
-    `disagree` lists the items this run and `compare`'s fall either side of; `write` stores each cut."""
+    `cut` fixes the cut instead, measured as given; `disagree` lists the items this run and
+    `compare`'s fall either side of; `write` stores each cut."""
     check_spec(spec)
     if not 0 < recall <= 1:
         raise ValueError("--recall takes a fraction above 0 and at most 1")
+    if cut is not None and not 0 < cut <= 1:
+        raise ValueError("--cut takes a probability above 0 and at most 1")
     if holdout is not None and not 0 < holdout < 1:
         raise ValueError("--holdout takes a fraction above 0 and below 1")
     if disagree is not None and not (compare or previous is not None):
@@ -369,7 +377,7 @@ def calibrate(spec: dict, *, backend: Optional[str] = None, runs: int = 1, limit
     found: dict = {}
     summary: dict = {}
     means = report(spec, name, cfg, qs, items, runs, scores, tokens, failures, time.time() - t0, compare, log,
-                   previous, recall, holdout, disagree, found, summary)
+                   previous, recall, holdout, disagree, found, summary, cut)
     if out_dir:
         with open(Path(out_dir) / f"means-{name}.json", "w", encoding="utf-8") as f:
             json.dump(means, f, indent=1)

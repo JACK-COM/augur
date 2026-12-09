@@ -74,7 +74,7 @@ model, questions, input tokens, USD at the backend's price; a local backend logs
     augur ask -q questions.json (-t "text" | -s state.json) [--subject S] [--siblings A,B]
     augur calibrate items.json [--backend B] [--runs N] [--limit N] [--out DIR]
                                [--compare means.json [--disagree T]] [--questions a,b]
-                               [--recall R] [--holdout F] [--write]
+                               [--recall R | --cut T] [--holdout F] [--write]
     augur selftest                               an offline smoke check of the install
     augur help install                           the install steps an agent follows
     augur --help
@@ -94,7 +94,8 @@ false. A null label is reported as a distribution only. Every item is asked in i
 with its subject and siblings named. The report per true-or-false question: AUROC of
 labelled positives against labelled negatives with a 95% bootstrap interval, the lowest
 positive and highest negative, the cut that keeps `--recall` (default 0.95) with its
-precision, false positives and interval, a noul's Brier score and ECE, per-class means,
+precision, false positives and interval (`--cut T` measures a cut already chosen instead),
+a noul's Brier score and ECE, per-class means,
 and with `--runs` above one the per-item standard deviation. `--holdout F` chooses the
 cut on the other items and checks it on F of them, split by id. Per choice question:
 accuracy, log-loss and each option's one-vs-rest AUROC. `--compare` prints the mean
