@@ -14,6 +14,17 @@ def runs(v: str) -> int:
     return n
 
 
+def fraction(v: str) -> float:
+    """argparse type: a number from 0 to 1; calibrate checks each flag's own bounds."""
+    try:
+        f = float(v)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{v!r} is not a number") from None
+    if not 0 <= f <= 1:
+        raise argparse.ArgumentTypeError(f"{v!r} is not between 0 and 1")
+    return f
+
+
 def args(c: argparse.ArgumentParser) -> None:
     c.add_argument("items", help="JSON file of questions and labelled items")
     c.add_argument("--runs", type=runs, default=1, metavar="N", help="repeats per item (default 1, at most 20)")
@@ -24,6 +35,14 @@ def args(c: argparse.ArgumentParser) -> None:
     c.add_argument("--out", metavar="DIR", help="directory for the answers as they land and the per-item means")
     c.add_argument("--resume", action="store_true", help="with --out, ask only what an interrupted run left unasked")
     c.add_argument("--compare", metavar="FILE", help="a prior run's per-item means JSON")
+    c.add_argument("--recall", type=fraction, default=0.95, metavar="R",
+                   help="the recall each question's cut must keep (default 0.95)")
+    c.add_argument("--holdout", type=fraction, metavar="F",
+                   help="choose the cut on the other items and check it on this fraction, split by id")
+    c.add_argument("--disagree", type=fraction, metavar="T",
+                   help="with --compare, list the items the two runs fall either side of T on")
+    c.add_argument("--write", action="store_true",
+                   help="store each cut for this backend, model and question, where `ask` reports it")
 
 
 def run(a: argparse.Namespace) -> int:
@@ -40,7 +59,8 @@ def run(a: argparse.Namespace) -> int:
     try:
         measure.calibrate(spec, backend=a.backend, runs=a.runs, limit=a.limit,
                           questions=[x.strip() for x in a.questions.split(",")] if a.questions else None,
-                          workers=a.workers, out_dir=a.out, compare=a.compare, resume=a.resume, previous=prev)
+                          workers=a.workers, out_dir=a.out, compare=a.compare, resume=a.resume, previous=prev,
+                          recall=a.recall, holdout=a.holdout, disagree=a.disagree, write=a.write)
     except errors.AugurUnavailable as e:
         return unavailable(e)
     except (ValueError, OSError) as e:

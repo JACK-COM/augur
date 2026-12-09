@@ -73,7 +73,8 @@ model, questions, input tokens, USD at the backend's price; a local backend logs
     augur configure check [FILE] [--reset]       the questions --live asks: yours, or two built-in
     augur ask -q questions.json (-t "text" | -s state.json) [--subject S] [--siblings A,B]
     augur calibrate items.json [--backend B] [--runs N] [--limit N] [--out DIR]
-                               [--compare means.json] [--questions a,b]
+                               [--compare means.json [--disagree T]] [--questions a,b]
+                               [--recall R] [--holdout F] [--write]
     augur selftest                               an offline smoke check of the install
     augur help install                           the install steps an agent follows
     augur --help
@@ -87,13 +88,23 @@ Library:
     r["answers"]["cond"]["noul"]  -> 0.92          r["backend"] -> "jev"
 
 `calibrate` items file: {"name", "description", "questions": {qid: question},
-"items": [{"id", "class", "text", "subject", "siblings", "labels": {qid: true|false|null}}]}.
-A null label is reported as a distribution only. Every item is asked in isolation with
-its subject and siblings named. The report per question: AUROC of labelled positives
-against labelled negatives, the lowest positive and highest negative, per-class means,
-and with `--runs` above one the per-item standard deviation. `--compare` prints the
-mean absolute difference against a prior run's per-item means, which is how a backend
-change or a client change is shown not to have moved the instrument.
+"items": [{"id", "class", "text", "subject", "siblings", "labels": {qid: true|false|option|null}}]}.
+A choice question's label names one of its options; any other question's is true or
+false. A null label is reported as a distribution only. Every item is asked in isolation
+with its subject and siblings named. The report per true-or-false question: AUROC of
+labelled positives against labelled negatives with a 95% bootstrap interval, the lowest
+positive and highest negative, the cut that keeps `--recall` (default 0.95) with its
+precision, false positives and interval, a noul's Brier score and ECE, per-class means,
+and with `--runs` above one the per-item standard deviation. `--holdout F` chooses the
+cut on the other items and checks it on F of them, split by id. Per choice question:
+accuracy, log-loss and each option's one-vs-rest AUROC. `--compare` prints the mean
+absolute difference against a prior run's per-item means, which is how a backend change
+or a client change is shown not to have moved the instrument, and `--disagree T` lists
+the items the two runs fall either side of T on. `--out` also writes
+`summary-<backend>.json`, every figure with the reliability bins. `--write` stores each
+cut in thresholds.json under the Augur home, bound to the backend, the model and the
+question as written; `ask` then adds `calibration: {qid: {threshold, ...}}` to a reply
+whose backend, model and question match one, and leaves it out otherwise.
 """
 
 
@@ -210,6 +221,11 @@ unavailable backend; the answers are at `answers.<name>`, a `noul` as a probabil
                                                difference against the first run
   augur calibrate items.json --limit 40 --questions cond,strict --workers 8
                                                a quick pass on a subset
+  augur calibrate items.json --holdout 0.3 --recall 0.98 --write
+                                               choose each cut on 70% of the items, check it on the
+                                               rest, and store it where `ask` reports it
+  augur calibrate items.json --backend nimble --compare run-a/means-jev.json --disagree 0.5
+                                               the items the two backends split on at 0.5: the list to label
 
 An items file is {"questions": {name: question}, "items": [{"id": ..., "text": ..., "labels": {name: bool}}]};
 `augur ask -h` shows the question shape.

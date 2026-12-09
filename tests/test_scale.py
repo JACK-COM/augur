@@ -12,7 +12,8 @@ from unittest import mock
 from tests.harness import AugurCase
 
 from augur import main
-from augurlib.calibrate import _auroc, calibrate, workers_for
+from augurlib.calibrate import calibrate, workers_for
+from augurlib.metrics import auroc as _auroc
 from augurlib.commands.score import drift
 
 

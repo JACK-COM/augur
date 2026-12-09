@@ -12,6 +12,7 @@ from . import ledger
 from . import manifest
 from . import qtypes
 from . import request
+from . import thresholds
 
 
 MAX_BATCH = 20
@@ -80,6 +81,12 @@ def _answer(name, cfg, t, state, questions, model, timeout, retries, caller):
         print(f"augur: {name} cut the text to its context ({guard.relay(resp.get('max_len', '?'), 20)} tokens); "
               f"its answers cover the start only", file=sys.stderr)
     resp["backend"] = name
+    try:
+        cal = thresholds.lookup(name, resp["model"], questions)
+    except Exception:  # noqa: BLE001 - a record only informs: no reading of it may cost the answer
+        cal = {}
+    if cal:
+        resp["calibration"] = cal
     ledger.log(name, caller, resp["model"], len(questions), resp["usage"]["input_tokens"], float(cfg.get("price_per_mtok") or 0))
     return resp
 

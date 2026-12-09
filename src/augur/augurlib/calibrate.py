@@ -1,11 +1,12 @@
-"""Measuring a backend on a labelled item set: per-question AUROC and per-item means, the
-run that earns a threshold.
+"""Measuring a backend on a labelled item set: per-question ranking, the cut a target recall
+needs and what it costs, calibration error and per-item means, the run that earns a threshold.
 
 `measure` asks and `report` prints. With an output directory, each answer is appended to
 `results-<backend>.jsonl` as it lands, so an interrupted run keeps what it paid for and
 `resume` asks only what is missing; the means are derived from that journal. An item that
 fails is asked once more at the end, and the failures that remain are named, since an AUROC
-over the survivors is biased when failures follow length or difficulty.
+over the survivors is biased when failures follow length or difficulty. `write` stores each
+cut in `thresholds`, bound to the backend, model and question that earned it.
 """
 import json
 import os
@@ -14,7 +15,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 import _guard as guard
 
@@ -22,23 +23,12 @@ from . import backends
 from . import client
 from . import errors
 from . import manifest
+from . import metrics
+from . import thresholds
 
+_number = metrics.number
 
-def _auroc(pos: List[float], neg: List[float]) -> float:
-    """Probability a random positive outranks a random negative, ties half, by rank sum."""
-    if not pos or not neg:
-        return float("nan")
-    ranked = sorted([(v, 1) for v in pos] + [(v, 0) for v in neg])
-    rank_sum, i = 0.0, 0
-    while i < len(ranked):
-        j = i
-        while j < len(ranked) and ranked[j][0] == ranked[i][0]:
-            j += 1
-        mid = (i + j + 1) / 2                 # the average rank of a tied run, 1-based
-        rank_sum += mid * sum(1 for k in range(i, j) if ranked[k][1])
-        i = j
-    n1, n0 = len(pos), len(neg)
-    return (rank_sum - n1 * (n1 + 1) / 2) / (n1 * n0)
+SHOWN = 20             # disagreeing ids printed; the summary file holds them all
 
 
 def check_spec(spec: Any) -> dict:
@@ -47,6 +37,7 @@ def check_spec(spec: Any) -> dict:
         raise ValueError("an items file is a JSON object with `questions` and `items`")
     from . import request
     request.questions_ok(spec.get("questions"))
+    qs = spec["questions"]
     items = spec.get("items")
     if not isinstance(items, list) or not items:
         raise ValueError("`items` must be a non-empty list")
@@ -59,6 +50,14 @@ def check_spec(spec: Any) -> dict:
             raise ValueError(f"item {i}: `subject` must be a string")
         if sib is not None and not (isinstance(sib, list) and all(isinstance(x, str) for x in sib)):
             raise ValueError(f"item {i}: `siblings` must be a list of strings")
+        for q, v in it.get("labels", {}).items():
+            if q not in qs or v is None:
+                continue
+            if qs[q].get("type") == "choice":
+                if not (isinstance(v, str) and v in (qs[q].get("criteria") or {})):
+                    raise ValueError(f"item {i}: label {guard.relay(q, 60)!r} must name one of the question's options")
+            elif not isinstance(v, bool):
+                raise ValueError(f"item {i}: label {guard.relay(q, 60)!r} must be true, false or null")
     return spec
 
 
@@ -75,6 +74,34 @@ def headline(answer: dict) -> Optional[float]:
     position, else a choice's confidence."""
     v = answer.get("noul") if answer.get("type") == "noul" else answer.get("score", answer.get("confidence"))
     return float(v) if isinstance(v, (int, float)) else None
+
+
+def value(answer: dict, qtype: Optional[str]) -> Any:
+    """What a run keeps of an answer: a choice's probability per option, else its headline."""
+    if qtype == "choice":
+        dist = answer.get("probabilities")
+        if isinstance(dist, dict) and dist and all(_number(p) for p in dist.values()):
+            return {k: float(p) for k, p in dist.items()}
+        return None
+    return headline(answer)
+
+
+def _kept(v: Any, qtype: Optional[str]) -> bool:
+    """A journal value `value` writes for this type: a distribution for a choice, else a
+    number. A 0.8 journal held a choice's confidence as a number; that row is asked again."""
+    if qtype == "choice":
+        return isinstance(v, dict) and bool(v) and all(_number(p) for p in v.values())
+    return _number(v)
+
+
+def _mean(vals: list) -> Any:
+    """The mean of a question's runs: of the numbers, or per option of the distributions."""
+    if not vals:
+        return None
+    if isinstance(vals[0], dict):
+        keys = sorted({k for v in vals for k in v})
+        return {k: st.mean(v.get(k, 0.0) for v in vals) for k in keys}
+    return st.mean(vals)
 
 
 def lengths(items: List[dict]) -> Dict[str, int]:
@@ -94,8 +121,10 @@ def workers_for(cfg: dict, t: str, asked: Optional[int]) -> int:
 
 
 def measure(spec: dict, name: str, qs: dict, items: List[dict], runs: int, workers: int, caller: str,
-            journal: Optional[Path] = None, resume: bool = False) -> Tuple[dict, List[int], List[str]]:
-    """Ask each item `runs` times. -> (scores {id: {q: [values]}}, tokens per call, failures)."""
+            journal: Optional[Path] = None, resume: bool = False,
+            models: Optional[Set[str]] = None) -> Tuple[dict, List[int], List[str]]:
+    """Ask each item `runs` times. -> (scores {id: {q: [values]}}, tokens per call, failures).
+    `models` collects the model each new answer names."""
     scores: dict = {it["id"]: {q: [] for q in qs} for it in items}
     tokens: List[int] = []
     done: Dict[str, int] = {}
@@ -116,9 +145,11 @@ def measure(spec: dict, name: str, qs: dict, items: List[dict], runs: int, worke
             if row["id"] in scores and row.get("fp") == prints[row["id"]]:
                 done[row["id"]] = done.get(row["id"], 0) + 1
                 tokens.append(row["tokens"] if isinstance(row.get("tokens"), int) and row["tokens"] >= 0 else 0)
+                if models is not None and isinstance(row.get("model"), str):
+                    models.add(row["model"])
                 for q, v in row["values"].items():
-                    if q in scores[row["id"]] and isinstance(v, (int, float)) and not isinstance(v, bool):
-                        scores[row["id"]][q].append(float(v))
+                    if q in scores[row["id"]] and _kept(v, qs[q].get("type")):
+                        scores[row["id"]][q].append(v if isinstance(v, dict) else float(v))
     todo = [it for it in items for _ in range(max(0, runs - done.get(it["id"], 0)))]
     out = open(journal, "a", encoding="utf-8") if journal else None
 
@@ -128,15 +159,17 @@ def measure(spec: dict, name: str, qs: dict, items: List[dict], runs: int, worke
                            caller=caller)
         except (errors.AugurUnavailable, ValueError, OSError) as e:
             return f"{it['id']}: {e}"
-        values = {q: headline(r["answers"].get(q) or {}) for q in qs}
+        values = {q: value(r["answers"].get(q) or {}, qs[q].get("type")) for q in qs}
         with lock:
             tokens.append(r["usage"]["input_tokens"])
+            if models is not None:
+                models.add(r["model"])
             for q, v in values.items():
                 if v is not None:
                     scores[it["id"]][q].append(v)
             if out:
                 out.write(json.dumps({"id": it["id"], "fp": prints[it["id"]], "values": values,
-                                      "tokens": r["usage"]["input_tokens"]}) + "\n")
+                                      "tokens": r["usage"]["input_tokens"], "model": r["model"]}) + "\n")
                 out.flush()
         return None
 
@@ -154,10 +187,103 @@ def measure(spec: dict, name: str, qs: dict, items: List[dict], runs: int, worke
     return scores, tokens, failures
 
 
+def _interval(ci: Optional[Tuple[float, float]]) -> str:
+    return f" [{ci[0]:.3f}, {ci[1]:.3f}]" if ci else ""
+
+
+def _rates(r: dict) -> str:
+    return (f"precision {r['precision']:.3f} recall {r['recall']:.3f}  FP {r['fp']} of {r['fp'] + r['tn']}"
+            f"  FN {r['fn']} of {r['fn'] + r['tp']}")
+
+
+def _binary(q: str, qtype: Optional[str], items: List[dict], means: dict, recall: float, holdout: Optional[float],
+            log: Callable[[str], Any]) -> Tuple[dict, Optional[dict]]:
+    """A true-or-false question's ranking, cut and calibration. -> (summary, the record --write stores or None)."""
+    labelled = [(it["id"], means[it["id"]][q], it["labels"][q]) for it in items
+                if isinstance(it["labels"].get(q), bool) and _number(means[it["id"]][q])]
+    pos = [v for _, v, y in labelled if y]
+    neg = [v for _, v, y in labelled if not y]
+    summary: dict = {}
+    if not (pos and neg):
+        return summary, None
+    auc = metrics.auroc(pos, neg)
+    ci = metrics.bootstrap(pos, neg, metrics.auroc)
+    log(f"  AUROC {auc:.3f}{_interval(ci)}   positives n={len(pos)} min {min(pos):.2f} mean {st.mean(pos):.2f}"
+        f"   negatives n={len(neg)} max {max(neg):.2f} mean {st.mean(neg):.2f}")
+    summary.update(auroc=auc, auroc_ci=ci)
+    fit = [x for x in labelled if not (holdout and metrics.held_out(x[0], holdout))]
+    test = [x for x in labelled if holdout and metrics.held_out(x[0], holdout)]
+    fpos = [v for _, v, y in fit if y]
+    fneg = [v for _, v, y in fit if not y]
+    cut = metrics.cut_for_recall(fpos, fneg, recall)
+    record: Optional[Dict[str, Any]] = None
+    if cut is not None and not fneg:
+        log(f"  no cut: the {'fitting split' if holdout else 'labelled set'} holds no negatives to cost it")
+    elif cut is not None:
+        on_fit = metrics.at_cut(fpos, fneg, cut)
+        cut_ci = metrics.bootstrap(fpos, fneg, lambda p, n: metrics.cut_for_recall(p, n, recall)) if fneg else None
+        log(f"  cut {cut:.3f}{_interval(cut_ci)} for recall >= {recall:g}"
+            f"{' on the fitting split' if holdout else ''}: {_rates(on_fit)}")
+        summary.update(cut=cut, cut_ci=cut_ci, at_cut=on_fit)
+        # the figures the cut was chosen on: with a holdout, the fitting split only
+        record = {"threshold": round(cut, 6), "recall_target": recall,
+                  "auroc": round(metrics.auroc(fpos, fneg), 6), "n_positive": len(fpos), "n_negative": len(fneg)}
+        if holdout:
+            tpos = [v for _, v, y in test if y]
+            tneg = [v for _, v, y in test if not y]
+            if tpos and tneg:
+                held = metrics.at_cut(tpos, tneg, cut)
+                log(f"  held out ({len(test)} items, {holdout:g} of the labelled): {_rates(held)}")
+                summary["held_out"] = held
+                record.update(held_out_recall=round(held["recall"], 6),
+                              held_out_precision=round(held["precision"], 6) if held["precision"] == held["precision"] else None)
+            else:
+                log(f"  held out: {len(test)} items, too few of one class to check the cut on; record withheld")
+                record = None
+    if qtype == "noul":
+        probs = [v for _, v, _ in labelled]
+        ys = [y for _, _, y in labelled]
+        bins = metrics.reliability(probs, ys)
+        b, e = metrics.brier(probs, ys), metrics.ece(bins)
+        log(f"  Brier {b:.3f}  ECE {e:.3f} over {len(bins)} reliability bins"
+            f"{' (in the summary file)' if bins else ''}; read beside the bins, never alone")
+        summary.update(brier=b, ece=e, reliability=bins)
+    return summary, record
+
+
+def _choice(q: str, items: List[dict], means: dict, log: Callable[[str], Any]) -> dict:
+    """A choice question's accuracy, log-loss and per-option AUROC on its labelled items."""
+    labelled = [(means[it["id"]][q], it["labels"][q]) for it in items
+                if isinstance(it["labels"].get(q), str) and isinstance(means[it["id"]][q], dict)]
+    if not labelled:
+        return {}
+    got = metrics.choice_scores([p for p, _ in labelled], [y for _, y in labelled])
+    per = "  ".join(f"{guard.relay(k, 30)} {v:.3f}" for k, v in got["auroc"].items() if v == v)  # NaN: one class
+    log(f"  accuracy {got['accuracy']:.3f}  log-loss {got['log_loss']:.3f}  n={len(labelled)}"
+        f"{'   one-vs-rest AUROC: ' + per if per else ''}")
+    return got
+
+
+def _diff(a: Any, b: Any) -> Optional[float]:
+    """How far an item moved between runs: the difference of two numbers, or the largest
+    per-option difference of two distributions. None when the two are not comparable."""
+    if _number(a) and _number(b):
+        return abs(a - b)
+    if isinstance(a, dict) and isinstance(b, dict) and all(_number(v) for v in (*a.values(), *b.values())):
+        return max((abs(a.get(k, 0.0) - b.get(k, 0.0)) for k in {*a, *b}), default=None)
+    return None
+
+
 def report(spec: dict, name: str, cfg: dict, qs: dict, items: List[dict], runs: int, scores: dict,
            tokens: List[int], failures: List[str], elapsed: float, compare: Optional[str],
-           log: Callable[[str], Any], previous: Optional[dict] = None) -> dict:
-    means = {id_: {q: (st.mean(v) if v else None) for q, v in d.items()} for id_, d in scores.items()}
+           log: Callable[[str], Any], previous: Optional[dict] = None, recall: float = 0.95,
+           holdout: Optional[float] = None, disagree: Optional[float] = None,
+           found: Optional[dict] = None, summary: Optional[dict] = None) -> dict:
+    """Print the run per question. Returns the per-item means; fills `found` with each
+    question's threshold record and `summary` with every figure printed and the bins."""
+    means = {id_: {q: _mean(v) for q, v in d.items()} for id_, d in scores.items()}
+    found = {} if found is None else found
+    summary = {} if summary is None else summary
     log(f"{guard.relay(spec.get('name', 'calibration'), 80)} on backend {name}: {len(items)} items x {runs} run(s), "
         f"{len(qs)} question(s), {sum(tokens):,} input tokens, ${sum(tokens) * float(cfg.get('price_per_mtok') or 0) / 1e6:.4f}, "
         f"{elapsed:.0f}s{', ' + str(len(failures)) + ' errors' if failures else ''}")
@@ -173,34 +299,54 @@ def report(spec: dict, name: str, cfg: dict, qs: dict, items: List[dict], runs: 
     prev = previous if isinstance(previous, dict) else None
     for q in qs:
         log(f"\n[{guard.relay(q, 60)}]")
-        pos: list = [means[it["id"]][q] for it in items if it["labels"].get(q) is True and means[it["id"]][q] is not None]
-        neg: list = [means[it["id"]][q] for it in items if it["labels"].get(q) is False and means[it["id"]][q] is not None]
-        if pos and neg:
-            log(f"  AUROC {_auroc(pos, neg):.3f}   positives n={len(pos)} min {min(pos):.2f} mean {st.mean(pos):.2f}"
-                f"   negatives n={len(neg)} max {max(neg):.2f} mean {st.mean(neg):.2f}")
-        for c in classes:
-            v: list = [means[it["id"]][q] for it in items if str(it.get("class", "?")) == c and means[it["id"]][q] is not None]
+        qtype = qs[q].get("type")
+        if qtype == "choice":
+            summary[q] = _choice(q, items, means, log)
+        else:
+            summary[q], rec = _binary(q, qtype, items, means, recall, holdout, log)
+            if rec:
+                found[q] = rec
+        for c in classes if qtype != "choice" else ():
+            v: list = [means[it["id"]][q] for it in items if str(it.get("class", "?")) == c and _number(means[it["id"]][q])]
             if v:
                 v.sort()
                 log(f"  {guard.relay(c, 10):10s} n={len(v):3d}  mean {st.mean(v):.2f}  min {v[0]:.2f}  med {v[len(v) // 2]:.2f}  max {v[-1]:.2f}")
-        if runs > 1:
+        if runs > 1 and qtype != "choice":
             sds = [st.pstdev(scores[it["id"]][q]) for it in items if len(scores[it["id"]][q]) > 1]
             if sds:
                 log(f"  run-to-run sd: mean {st.mean(sds):.3f}  max {max(sds):.3f}  n>0.05 {sum(1 for s in sds if s > 0.05)}")
-        if prev is not None and compare:
-            d = [abs(means[i][q] - prev[i][q]) for i in means if isinstance(prev.get(i), dict) and q in prev[i]
-                 and means[i][q] is not None and isinstance(prev[i][q], (int, float)) and not isinstance(prev[i][q], bool)]
+        if prev is not None:
+            # a means file read back from JSON keys every id as a string
+            mine = {str(i): means[i][q] for i in means}
+            theirs = {str(i): d.get(q) for i, d in prev.items() if isinstance(d, dict)}
+            d = [x for i in mine if (x := _diff(mine[i], theirs.get(i))) is not None]
             if d:
-                log(f"  vs {guard.relay(Path(compare).name, 80)}: mean |diff| {st.mean(d):.3f}  max {max(d):.2f}  n={len(d)}")
+                log(f"  vs {guard.relay(Path(compare).name if compare else 'the previous run', 80)}: mean |diff| "
+                    f"{st.mean(d):.3f}  max {max(d):.2f}  n={len(d)}{' (per option, largest)' if qtype == 'choice' else ''}")
+            if disagree is not None and qtype != "choice":
+                ids = metrics.disagreements(mine, theirs, disagree)
+                shown = ", ".join(guard.relay(i, 40) for i in ids[:SHOWN])
+                log(f"  disagree at {disagree:g}: {len(ids)} of {len(d)}"
+                    f"{': ' + shown if ids else ''}{f' and {len(ids) - SHOWN} more' if len(ids) > SHOWN else ''}")
+                summary[q]["disagree"] = {"cut": disagree, "ids": ids}
     return means
 
 
 def calibrate(spec: dict, *, backend: Optional[str] = None, runs: int = 1, limit: Optional[int] = None,
               questions: Optional[List[str]] = None, workers: Optional[int] = None, out_dir: Optional[str] = None,
               compare: Optional[str] = None, resume: bool = False, caller: str = "calibrate",
-              log: Callable[[str], Any] = print, previous: Optional[dict] = None) -> dict:
-    """Ask every item in isolation, `runs` times, and report per question. Returns the per-item means."""
+              log: Callable[[str], Any] = print, previous: Optional[dict] = None, recall: float = 0.95,
+              holdout: Optional[float] = None, disagree: Optional[float] = None, write: bool = False) -> dict:
+    """Ask every item in isolation, `runs` times, and report per question. Returns the per-item means.
+    `recall` picks each cut, chosen on the items `holdout` leaves in and checked on the rest;
+    `disagree` lists the items this run and `compare`'s fall either side of; `write` stores each cut."""
     check_spec(spec)
+    if not 0 < recall <= 1:
+        raise ValueError("--recall takes a fraction above 0 and at most 1")
+    if holdout is not None and not 0 < holdout < 1:
+        raise ValueError("--holdout takes a fraction above 0 and below 1")
+    if disagree is not None and not (compare or previous is not None):
+        raise ValueError("--disagree compares against a prior run; name it with --compare")
     if compare and previous is None:
         from . import request
         previous = request.load(compare, "--compare")
@@ -217,14 +363,32 @@ def calibrate(spec: dict, *, backend: Optional[str] = None, runs: int = 1, limit
         if journal.exists() and not resume:
             journal.unlink()                  # a fresh run starts a fresh journal; --resume keeps it
     t0 = time.time()
+    models: Set[str] = set()
     scores, tokens, failures = measure(spec, name, qs, items, runs, workers_for(cfg, t, workers), caller,
-                                       journal, resume)
+                                       journal, resume, models)
+    found: dict = {}
+    summary: dict = {}
     means = report(spec, name, cfg, qs, items, runs, scores, tokens, failures, time.time() - t0, compare, log,
-                   previous)
+                   previous, recall, holdout, disagree, found, summary)
     if out_dir:
         with open(Path(out_dir) / f"means-{name}.json", "w", encoding="utf-8") as f:
             json.dump(means, f, indent=1)
         with open(Path(out_dir) / f"shape-{name}.json", "w", encoding="utf-8") as f:
             json.dump(lengths(items), f)
+        with open(Path(out_dir) / f"summary-{name}.json", "w", encoding="utf-8") as f:
+            json.dump(metrics.finite({"backend": name, "models": sorted(models), "recall": recall,
+                                      "holdout": holdout, "questions": summary}), f, indent=1, allow_nan=False)
         log(f"\nper-item means: {Path(out_dir) / f'means-{name}.json'}")
+    if write:
+        if len(models) != 1:
+            log(f"\nnothing written: a threshold binds to one model, and this run answered with "
+                f"{len(models) or 'no'} model{'s' if len(models) != 1 else ''}")
+        elif not found:
+            log("\nnothing written: no question had both classes labelled"
+                f"{' on both splits' if holdout else ''}")
+        else:
+            model = next(iter(models))
+            done = thresholds.record(name, model, {q: qs[q] for q in found}, found,
+                                     guard.relay(spec.get("name", "calibration"), 80))
+            log(f"\nthresholds for {name} {guard.relay(model, 60)} written to {thresholds.path()}: {', '.join(done)}")
     return means

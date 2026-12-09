@@ -4,7 +4,7 @@ import unittest
 from tests.harness import AugurCase
 
 from augur import calibrate
-from augurlib.calibrate import _auroc
+from augurlib.metrics import auroc as _auroc
 
 
 class Calibrate(AugurCase):
