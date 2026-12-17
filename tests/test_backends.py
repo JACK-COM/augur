@@ -64,6 +64,13 @@ class Backends(AugurCase):
         self.assertTrue(manifest_findings(paths.DEFAULTS_FILE) == [], f"defaults.json: {manifest_findings(paths.DEFAULTS_FILE)}")
         self.assertTrue(all(e.get("type") in BACKEND_TYPES for e in shipped_defaults()["backends"].values()),
                         "defaults.json: an entry names no known type")
+        # two Jev pins ship: `jev` stays the default on 1.13, `jev-1.16` serves a caller that measured it;
+        # repinning `jev` voids Grille's PREVIOUS_SCORER threshold, measured on jev-1.13.0
+        shipped = shipped_defaults()
+        jev, jev116 = shipped["backends"]["jev"], shipped["backends"]["jev-1.16"]
+        self.assertTrue(shipped["backend"] == "jev" and jev["model"] == "jev-1.13.0" and jev116["model"] == "jev-1.16.0"
+                        and {k: v for k, v in jev116.items() if k != "model"} == {k: v for k, v in jev.items() if k != "model"},
+                        f"the Jev pins: {jev} {jev116}")
         # a keyless systemone entry, as Ollama serves one; a type change replacing a default whole
         with open(Path(home) / "augur.json", "w") as f:
             json.dump({"backends": {

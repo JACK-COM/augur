@@ -28,7 +28,7 @@ are built in and are not to be relaxed:
     backend does not transfer to another.
 
 A backend is a named entry under `backends` with a `type`, the protocol it speaks. The
-shipped `defaults.json` holds two entries in the shape a user writes, and the user's
+shipped `defaults.json` holds three entries in the shape a user writes, and the user's
 `augur.json` in the Augur home (`~/.augur`, or `$AUGUR_HOME`) merges over it by the same
 rule. The default backend comes from there, then `AUGUR_BACKEND`, then `backend=`. Types:
 
@@ -36,7 +36,8 @@ rule. The default backend comes from there, then `AUGUR_BACKEND`, then `backend=
              `url`, a `model`, and an API key only when the entry names where to find
              one (`keychain_service`, then `env_key`). The shipped `jev` entry is this type
              with the model pinned (an alias moves without notice and a tuned threshold
-             moves with it). The entry's key lives in the macOS keychain service `TYPESAFE_API_KEY`
+             moves with it), on jev-1.13.0; `jev-1.16` pins jev-1.16.0 for a caller that
+             measured it. The entry's key lives in the macOS keychain service `TYPESAFE_API_KEY`
              (`augur configure backend jev --store-key`, where `security` prompts for it), the
              same variable in the environment as fallback. Never in a repo, never printed.
   laya       Convai's open-weight ModernBERT decision model, run locally through

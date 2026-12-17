@@ -10,6 +10,15 @@
       "env_key": "TYPESAFE_API_KEY",
       "key_host": "api.typesafe.ai:443"
     },
+    "jev-1.16": {
+      "type": "systemone",
+      "url": "https://api.typesafe.ai/v1/systemone",
+      "model": "jev-1.16.0",
+      "price_per_mtok": 0.042,
+      "keychain_service": "TYPESAFE_API_KEY",
+      "env_key": "TYPESAFE_API_KEY",
+      "key_host": "api.typesafe.ai:443"
+    },
     "laya": {
       "type": "laya",
       "python": "",
