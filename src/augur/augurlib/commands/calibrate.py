@@ -45,7 +45,7 @@ def args(c: argparse.ArgumentParser) -> None:
     c.add_argument("--disagree", type=fraction, metavar="T",
                    help="with --compare, list the items the two runs fall either side of T on")
     c.add_argument("--write", action="store_true",
-                   help="store each cut for this backend, model and question, where `ask` reports it")
+                   help="store each cut for this backend, model, and question, where `ask` reports it")
 
 
 def run(a: argparse.Namespace) -> int:

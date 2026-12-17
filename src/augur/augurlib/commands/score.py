@@ -1,5 +1,5 @@
 """`augur score`: many requests as JSON lines on stdin, one reply per line on stdout, through
-one process, one key read and the calibrate pool, with no labels and no AUROC."""
+one process, one key read, and the calibrate pool; it never takes labels and never computes an AUROC."""
 import argparse
 import json
 import statistics as st

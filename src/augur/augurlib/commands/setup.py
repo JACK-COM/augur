@@ -15,7 +15,7 @@ def smoke(a: argparse.Namespace) -> int:
     """An offline smoke check of an install: no network, no key, no model. The shipped
     defaults are clean, a scorer-contract request parses, and one ask runs end to end
     through a stand-in command backend under a scratch Augur home. The behaviour suites
-    are tests/, run by `make test`."""
+    live in tests/; `make test` runs them."""
     import _scorer_contract as contract
     failures = [f"defaults.json: {f}" for f in manifest.manifest_findings(paths.DEFAULTS_FILE)]
     saved = os.environ.get("AUGUR_HOME")

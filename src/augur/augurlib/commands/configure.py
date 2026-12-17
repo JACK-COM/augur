@@ -1,4 +1,4 @@
-"""`augur configure backend|check`: add, change, list or remove a backend, guided in a
+"""`augur configure backend|check`: add, change, list, or remove a backend, guided in a
 terminal or by flags; or set what `check --live` asks."""
 import argparse
 import sys

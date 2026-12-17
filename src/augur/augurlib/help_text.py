@@ -5,22 +5,22 @@ from . import paths
 
 USAGE = """augur: typed questions to a decision model, calibrated probabilities back, no text.
 
-A state (string, object or array) and a map of typed questions go to a backend that
-answers every question against the same state and returns a probability (noul), a
-choice with per-option probabilities (choice) or a position on ordered levels (score).
-No generated text, no reasoning, no tools. Every backend reads the question literally,
-so a rule it is asked to check has to be phrased as a literal yes-or-no with the
-boundary cases written into the criteria; a rule that cannot be phrased that way is
+A state (string, object, or array) and a map of typed questions go to a backend that
+answers every question against the same state. The backend returns a probability (noul), a
+choice with per-option probabilities (choice), or a position on ordered levels (score).
+No generated text, no reasoning, no tools. Every backend reads the question
+literally, so a rule it is asked to check has to be phrased as a literal yes-or-no with
+the boundary cases written into the criteria. A rule that cannot be phrased that way is
 one this instrument cannot see.
 
-This file is a CLIENT and holds no questions. Each project keeps its question file
+This file is a CLIENT and does not hold questions. Each project keeps its question file
 beside the rule it enforces, so the rule and its test move together. Three constraints
 are built in and are not to be relaxed:
 
   * It informs, never blocks. A probability answers a proxy for the question a rule
     asks, and a proxy may nudge but must never refuse. Callers threshold and act; this
     file returns numbers.
-  * Nothing that must succeed may depend on it. Network, key, rate limits and a local
+  * Nothing that must succeed may depend on it. Network, key, rate limits, and a local
     model's weights are all outside this file. `available()` is the positive check; on
     failure the CLI exits 3 with a one-line reason and the library raises `AugurUnavailable`.
   * A backend earns a threshold by a measured run on the project's own labelled items,
@@ -30,13 +30,13 @@ are built in and are not to be relaxed:
 A backend is a named entry under `backends` with a `type`, the protocol it speaks. The
 shipped `defaults.json` holds two entries in the shape a user writes, and the user's
 `augur.json` in the Augur home (`~/.augur`, or `$AUGUR_HOME`) merges over it by the same
-rule; the default backend comes from there, then `AUGUR_BACKEND`, then `backend=`. Types:
+rule. The default backend comes from there, then `AUGUR_BACKEND`, then `backend=`. Types:
 
   systemone  TypeSafe's System One API, which Ollama also serves at /v1/systemone: a
              `url`, a `model`, and an API key only when the entry names where to find
              one (`keychain_service`, then `env_key`). The shipped `jev` entry is this type
              with the model pinned (an alias moves without notice and a tuned threshold
-             moves with it) and its key in the macOS keychain service `TYPESAFE_API_KEY`
+             moves with it). The entry's key lives in the macOS keychain service `TYPESAFE_API_KEY`
              (`augur configure backend jev --store-key`, where `security` prompts for it), the
              same variable in the environment as fallback. Never in a repo, never printed.
   laya       Convai's open-weight ModernBERT decision model, run locally through
@@ -45,7 +45,7 @@ rule; the default backend comes from there, then `AUGUR_BACKEND`, then `backend=
              fine-tune rather than a zero-shot engine: calibrate before trusting a threshold.
   command    Any script: it gets one `ask --request`-shaped object on stdin ({questions,
              state, model?}) and prints {answers, model?, usage?}, so any model a script
-             can wrap answers through Augur, and `augur ask --request -` is itself valid.
+             can wrap answers through Augur. `augur ask --request -` is itself valid.
              An entry naming only a `command` is taken as this type.
 
 An entry merges over the default of the same name unless it names a different type, which
@@ -98,14 +98,14 @@ precision, false positives and interval (`--cut T` measures a cut already chosen
 a noul's Brier score and ECE, per-class means,
 and with `--runs` above one the per-item standard deviation. `--holdout F` chooses the
 cut on the other items and checks it on F of them, split by id. Per choice question:
-accuracy, log-loss and each option's one-vs-rest AUROC. `--compare` prints the mean
+accuracy, log-loss, and each option's one-vs-rest AUROC. `--compare` prints the mean
 absolute difference against a prior run's per-item means, which is how a backend change
-or a client change is shown not to have moved the instrument, and `--disagree T` lists
+or a client change is shown not to have moved the instrument. `--disagree T` lists
 the items the two runs fall either side of T on. `--out` also writes
 `summary-<backend>.json`, every figure with the reliability bins. `--write` stores each
-cut in thresholds.json under the Augur home, bound to the backend, the model and the
-question as written; `ask` then adds `calibration: {qid: {threshold, ...}}` to a reply
-whose backend, model and question match one, and leaves it out otherwise.
+cut in thresholds.json under the Augur home, bound to the backend, the model, and the
+question as written. `ask` then adds `calibration: {qid: {threshold, ...}}` to a reply
+whose backend, model, and question match one, and leaves it out otherwise.
 """
 
 
