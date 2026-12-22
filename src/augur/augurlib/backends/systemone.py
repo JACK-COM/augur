@@ -4,7 +4,6 @@
 import argparse
 import http.client
 import json
-import math
 import os
 import re
 import shlex
@@ -53,7 +52,7 @@ def backoff(attempt: int, retry_after: Optional[str]) -> float:
         asked = float(retry_after) if retry_after else None
     except ValueError:                        # an HTTP-date Retry-After is legal; back off on the schedule
         asked = None
-    if asked is not None and math.isfinite(asked) and asked >= 0:
+    if asked is not None and asked >= 0:           # rejects nan and -inf; the cap takes inf
         return min(asked, RETRY_AFTER_CAP)
     return min(RETRY_AFTER_CAP, 2.0 ** attempt) * random.uniform(0.5, 1.0)
 

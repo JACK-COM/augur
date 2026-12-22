@@ -147,6 +147,6 @@ TYPE = common.BackendType(
         "price_per_mtok": common.PRICE}},
     ask=ask, describe=describe, flags=("python", "checkpoint", "device"),
     kinds=(common.Kind("Laya, in a Python virtualenv", guided),),
-    available=available, workers=1, leftovers=leftovers, gates=gates, pool=lambda cfg: 1,   # one worker, one device
+    available=available, workers=1, leftovers=leftovers, gates=gates,   # one worker, one device
     own_model=lambda cfg: cfg.get("checkpoint"),
 )
