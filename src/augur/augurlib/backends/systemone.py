@@ -130,19 +130,24 @@ def ask(cfg: dict, state: Any, questions: dict, model: Optional[str], timeout: f
     req = urllib.request.Request(cfg["url"], data=body, headers=headers(cfg))
     # the whole call, retries and waits included, ends by about three of its own timeouts
     whole = web.Deadline(timeout * 3)
+    why = ""
     for attempt in range(retries + 1):
+        if attempt and not whole.left():
+            # the waits spent the rest: a fresh full timeout here would run past the whole
+            raise errors.AugurUnavailable(f"{why} (retries exhausted: the call's budget is spent)")
         last = attempt == retries or (whole.left() or 0) < 1
         try:
             # no redirect: a 3xx would carry the request, key included, somewhere not confirmed
             # one deadline over connect and every read: a socket timeout alone counts per read,
             # which a server dripping a byte at a time holds open as long as it likes
-            limit = web.Deadline(min(timeout, whole.left() or timeout))
+            limit = web.Deadline(min(timeout, whole.left() or 0))
             with web.open_url(req, timeout, deadline=limit, follow=None) as r:
                 resp = common.parse(web.read(r, REPLY_CAP, limit))
         except urllib.error.HTTPError as e:
             ra = e.headers.get("retry-after") if e.headers else None
             if (e.code == 429 or 500 <= e.code < 600) and not last:
                 e.close()
+                why = f"HTTP {e.code}"
                 time.sleep(min(backoff(attempt, ra), timeout, whole.left() or 0))
                 continue
             detail = guard.relay(e.read(4096).decode(errors="ignore"), 300)
@@ -153,6 +158,7 @@ def ask(cfg: dict, state: Any, questions: dict, model: Optional[str], timeout: f
             # cut mid-reply or reset: asked again, as a 5xx is; a timeout is not, since the
             # server may still be answering (and billing) the first one
             if not last:
+                why = f"network: {guard.relay(e, 300)}"
                 time.sleep(min(backoff(attempt, None), whole.left() or 0))
                 continue
             raise errors.AugurUnavailable(f"network: {guard.relay(e, 300)} (retries exhausted)") from e
