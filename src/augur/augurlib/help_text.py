@@ -47,7 +47,6 @@ rule. The default backend comes from there, then `AUGUR_BACKEND`, then `backend=
   command    Any script: it gets one `ask --request`-shaped object on stdin ({questions,
              state, model?}) and prints {answers, model?, usage?}, so any model a script
              can wrap answers through Augur. `augur ask --request -` is itself valid.
-             An entry naming only a `command` is taken as this type.
 
 An entry merges over the default of the same name unless it names a different type, which
 replaces that default whole.

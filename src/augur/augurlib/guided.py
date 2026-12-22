@@ -3,8 +3,6 @@ backend types declare (backends.kinds()), and each kind asks its own.
 """
 from types import SimpleNamespace
 
-import _guard as guard
-
 from . import backends
 from . import entries
 from . import manifest
@@ -56,7 +54,7 @@ def guided_backend(name=None):
         if shipped and shipped.get("type") == settings["type"]:
             left = sorted(set(shipped) - set(settings) - {"type"})
             print(f"{name} is shipped; what you leave out keeps its shipped value ({', '.join(left)})")
-        if name in known and not yes(f"{name} exists ({manifest.entry_type(known[name])}, {guard.relay(backends.TYPES[manifest.entry_type(known[name])].describe(known[name]), 160)}). "
+        if name in known and not yes(f"{name} exists ({manifest.entry_type(known[name]) or 'no type'}, {entries.described(known[name])}). "
                                       f"Replace it?"):
             print("augur.json unchanged")
             return 1

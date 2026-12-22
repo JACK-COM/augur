@@ -92,6 +92,13 @@ class Configure(AugurCase):
         self.assertTrue(code == 0 and "backend" not in saved() and "jev again" in out, f"--remove the default: {out}")
         self.assertTrue(run(["configure", "backend", "--remove", "jev"])[0] == 0 and run(["configure", "backend", "--remove", "zz"])[0] == 2,
                         "--remove on an untouched shipped name or an unknown one")
+        # typing a typeless entry never arms the command it holds: the command is given again, and confirmed
+        ran = Path(home) / "ran"
+        typeless = {"command": [sys.executable, "-c", f"open({str(ran)!r}, 'w')"]}
+        (Path(home) / "augur.json").write_text(json.dumps({"backends": {"mine": typeless}}))
+        code, out = run(["configure", "backend", "mine", "--type", "command"])
+        self.assertTrue(code == 2 and "missing required key 'command'" in out and not ran.exists()
+                        and saved()["backends"]["mine"] == typeless, f"typing a typeless entry: {code} {out}")
         (Path(home) / "augur.json").write_text('{"backends": null}')
         code, out = run(["configure", "backend", "--list"])
         self.assertTrue(code == 0 and "jev" in out, f"--list over a null `backends`: {code} {out}")

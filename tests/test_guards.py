@@ -18,6 +18,7 @@ from tests.harness import AugurCase, unavailable
 from augur import AugurUnavailable, ask, available, main
 import _fsio
 from augurlib import install, ledger, paths, thresholds
+from augurlib.guided import guided_backend
 
 
 class Guards(AugurCase):
@@ -292,6 +293,18 @@ class Guards(AugurCase):
         t0 = time.monotonic()
         self.assertTrue(unavailable(lambda: ask("x", self.fruit, backend="lay", timeout=20), "no whole answer"))
         self.assertLess(time.monotonic() - t0, 8)
+
+    def test_an_entry_with_no_known_type_is_listed_and_replaceable_not_a_crash(self):
+        self.write({"typeless": {"command": ["x"]}, "odd": {"type": "grpc"}})
+        self.assertTrue(unavailable(lambda: ask("x", self.fruit, backend="typeless"), "names no `type`"))
+        code, out = self.cli(["configure", "backend", "--list"])
+        rows = {ln.split()[0]: ln for ln in out.splitlines() if ln.startswith("  ")}
+        self.assertEqual(code, 0, out)
+        for name in ("typeless", "odd"):
+            self.assertIn("cannot run; `augur check` names the fault", rows[name])
+        with mock.patch("sys.stdin", io.StringIO("4\nx\n\ntypeless\nn\n")), contextlib.redirect_stdout(io.StringIO()) as o:
+            self.assertEqual(guided_backend(), 1)
+        self.assertIn("typeless exists (no type, cannot run", o.getvalue())
 
     def test_a_blank_command_is_named_empty(self):
         self.write({"c": {"type": "command", "command": "  "}})

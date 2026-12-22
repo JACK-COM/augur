@@ -32,10 +32,16 @@ NAME_RULE = "a name takes letters, digits, '.', '_' and '-', starting with a let
 PROBE_TIMEOUT = 300             # the first call after Ollama loads a model can take minutes; never written
 
 
+def described(cfg):
+    """What an entry runs, for display; an entry no type can describe says where its fault is named."""
+    kind = backends.TYPES.get(manifest.entry_type(cfg))
+    return guard.relay(kind.describe(cfg), 160) if kind else "cannot run; `augur check` names the fault"
+
+
 def list_backends():
     m, user, shipped = manifest.load(), manifest.user_manifest().get("backends") or {}, manifest.shipped_defaults()["backends"]
     rows = [(("*" if n == m["backend"] else " ") + " " + n, manifest.entry_type(c) or "?", manifest.origin(n, user, shipped),
-             guard.relay(backends.TYPES[manifest.entry_type(c)].describe(c), 160)) for n, c in sorted(m["backends"].items())]
+             described(c)) for n, c in sorted(m["backends"].items())]
     w = [max(len(r[i]) for r in rows) for i in range(3)]
     for r in rows:
         print(f"{r[0]:<{w[0]}}  {r[1]:<{w[1]}}  {r[2]:<{w[2]}}  {r[3]}")

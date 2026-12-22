@@ -22,12 +22,12 @@ class Backends(AugurCase):
         me = [sys.executable, str(paths.HERE / "augur.py")]
         with open(Path(home) / "augur.json", "w") as f:
             json.dump({"backends": {
-                "stand": {"command": cmd("ok"), "price_per_mtok": 2.0},
-                "named": {"command": " ".join(cmd("ok")), "model": "m1"},
-                "fails": {"command": cmd("fail")}, "prose": {"command": cmd("prose")}, "nan": {"command": cmd("nan")},
-                "slow": {"command": cmd("slow"), "timeout": 0.5}, "bytes": {"command": cmd("bytes")},
-                "unquoted": {"command": "stand 'open"},
-                "chain": {"command": me + ["ask", "--request", "-", "--backend", "stand", "--caller", "inner"]},
+                "stand": {"type": "command", "command": cmd("ok"), "price_per_mtok": 2.0},
+                "named": {"type": "command", "command": " ".join(cmd("ok")), "model": "m1"},
+                "fails": {"type": "command", "command": cmd("fail")}, "prose": {"type": "command", "command": cmd("prose")}, "nan": {"type": "command", "command": cmd("nan")},
+                "slow": {"type": "command", "command": cmd("slow"), "timeout": 0.5}, "bytes": {"type": "command", "command": cmd("bytes")},
+                "unquoted": {"type": "command", "command": "stand 'open"},
+                "chain": {"type": "command", "command": me + ["ask", "--request", "-", "--backend", "stand", "--caller", "inner"]},
                 "bare": {"price_per_mtok": 1.0}}}, f)
         self.assertTrue(manifest_findings() == ["augur.json: backends.bare: names no `type`; give it one of command, laya, systemone"],
                         f"command backends: {manifest_findings()}")
@@ -66,7 +66,7 @@ class Backends(AugurCase):
                         "defaults.json: an entry names no known type")
         # two Jev pins ship: `jev` stays the default on 1.13, `jev-1.16` serves a caller that measured it,
         # differing only in model and price (1.16's price is unverified, so free to move);
-        # repinning `jev` voids Grille's PREVIOUS_SCORER threshold, measured on jev-1.13.0
+        # repinning `jev-1.16` voids Grille's default threshold, measured on jev-1.16.0
         shipped = shipped_defaults()
         jev, jev116 = shipped["backends"]["jev"], shipped["backends"]["jev-1.16"]
         self.assertTrue(shipped["backend"] == "jev" and jev["model"] == "jev-1.13.0" and jev116["model"] == "jev-1.16.0"

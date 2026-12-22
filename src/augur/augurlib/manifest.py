@@ -93,10 +93,9 @@ def shipped_defaults():
 
 
 def entry_type(entry, default=None):
-    """An entry's type: its own, else the default's of the same name, else `command` for a
-    0.4 entry that names only a command. None when none of those resolves, or when it is not
-    a string (a hand edit), which no lookup may take as a key."""
-    t = entry.get("type") or (default or {}).get("type") or ("command" if entry.get("command") else None)
+    """An entry's type: its own, else the default's of the same name. None when neither resolves,
+    or when it is not a string (a hand edit), which no lookup may take as a key."""
+    t = entry.get("type") or (default or {}).get("type")
     return t if isinstance(t, str) else None
 
 
