@@ -4,6 +4,7 @@ and line cap. Each fails when its guard is removed."""
 import contextlib
 import io
 import json
+import shutil
 import sys
 import tempfile
 import time
@@ -22,11 +23,6 @@ from augurlib import install, ledger, paths, thresholds
 class Guards(AugurCase):
     def write(self, backends, **top):
         (Path(self.home) / "augur.json").write_text(json.dumps({"backends": backends, **top}))
-
-    def script(self, body):
-        p = Path(self.home) / f"s{abs(hash(body))}.py"
-        p.write_text("import json, sys\nsys.stdin.read()\n" + body)
-        return [sys.executable, str(p)]
 
     def cli(self, argv, stdin=""):
         o, saved = io.StringIO(), sys.stdin
@@ -53,7 +49,7 @@ class Guards(AugurCase):
     # uninstall gates, install guards
     def _install_env(self):
         d = Path(tempfile.mkdtemp(prefix="augur-inst-"))
-        self.addCleanup(__import__("shutil").rmtree, d, True)
+        self.addCleanup(shutil.rmtree, d, True)
         (d / "src").mkdir()
         (d / "src" / "augur.py").write_text("#!/usr/bin/env python3\n")
         bin_, venv = d / "bin", d / "venv"
@@ -159,27 +155,41 @@ class Guards(AugurCase):
             self.assertTrue(unavailable(lambda: ask("x", self.fruit), "HTTP 500"))
         self.assertEqual(len(self.stub.calls), 1)
 
-    @mock.patch("time.sleep", lambda s: None)
-    def test_a_spent_budget_is_never_given_a_fresh_timeout(self):
+    def _spent_after_one_try(self, failure):
+        """(message, tries) of an ask whose first try fails with `failure` and whose waits
+        then spend the whole budget."""
         import _web
-        made = []
+        made, tries = [], []
         real = _web.Deadline
         orig_init = real.__init__
 
         class D(real):
             def left(self):
-                if self is made[0] and self_stub.calls:     # the waits after the first 500 spent it
-                    return 0.0
-                return super().left()
+                return 0.0 if self is made[0] and tries else super().left()
 
         def init(self, *a, **k):
             made.append(self)
             orig_init(self, *a, **k)
-        self_stub = self.stub
-        with mock.patch.object(D, "__init__", init), mock.patch.object(_web, "Deadline", D):
-            self.stub.script = [500] * 6
-            self.assertTrue(unavailable(lambda: ask("x", self.fruit), "budget is spent"))
-        self.assertEqual(len(self.stub.calls), 1, "an attempt ran after the call's budget was spent")
+
+        def opener(req, timeout, **kw):
+            tries.append(1)
+            raise failure(req)
+        with mock.patch.object(D, "__init__", init), mock.patch.object(_web, "Deadline", D), \
+                mock.patch.object(_web, "open_url", opener), mock.patch("time.sleep", lambda s: None):
+            with self.assertRaises(AugurUnavailable) as cm:
+                ask("x", self.fruit)
+        return str(cm.exception), len(tries)
+
+    def test_a_spent_budget_is_never_given_a_fresh_timeout(self):
+        from email.message import Message
+
+        def http_500(req):
+            return urllib.error.HTTPError(req.full_url, 500, "x", Message(), io.BytesIO(b"x"))
+        for failure, last in ((http_500, "HTTP 500"), (lambda req: ConnectionResetError("boom"), "network: boom")):
+            msg, tries = self._spent_after_one_try(failure)
+            self.assertEqual(tries, 1, "an attempt ran after the call's budget was spent")
+            for part in (last, "(retries exhausted)", "budget is spent"):
+                self.assertIn(part, msg)
 
     # the keychain write: the key is never an argument, and nothing runs without a terminal
     def _store(self, tty, rc=0):

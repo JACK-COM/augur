@@ -133,7 +133,7 @@ def ask(cfg: dict, state: Any, questions: dict, model: Optional[str], timeout: f
     for attempt in range(retries + 1):
         if attempt and not whole.left():
             # the waits spent the rest: a fresh full timeout here would run past the whole
-            raise errors.AugurUnavailable(f"{why} (retries exhausted: the call's budget is spent)")
+            raise errors.AugurUnavailable(f"{why} (retries exhausted); the call's budget is spent")
         last = attempt == retries or (whole.left() or 0) < 1
         try:
             # no redirect: a 3xx would carry the request, key included, somewhere not confirmed
