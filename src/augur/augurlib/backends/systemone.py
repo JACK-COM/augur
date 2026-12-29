@@ -179,12 +179,6 @@ def leftovers(cfg: dict) -> List[str]:
 
 # ---- guided: Ollama on this machine, or a hosted API with a key
 
-def _ollama_base() -> str:
-    h = (os.environ.get("OLLAMA_HOST") or "localhost:11434").rstrip("/")
-    h = h if "://" in h else "http://" + h
-    return h.replace("://0.0.0.0", "://localhost")      # a bind-all address, which a client cannot dial
-
-
 def _get_json(url: str, timeout: float = 10) -> Any:
     d = web.Deadline(timeout)
     with web.open_url(urllib.request.Request(url), timeout, deadline=d, follow=None) as r:
@@ -238,7 +232,7 @@ def _exact_tag(tag: str, models: list) -> str:
 
 
 def guided_ollama(ui: Any, shipped: Optional[dict]) -> Optional[Tuple[dict, str]]:
-    base = _ollama_base()
+    base = web.ollama_base(os.environ.get("OLLAMA_HOST") or "localhost:11434")
     try:
         v = guard.relay(_get_json(base + "/api/version")["version"], 40)
         models = _ollama_models(base)
